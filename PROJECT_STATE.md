@@ -293,6 +293,7 @@ None of these blocks anything.
 
 1. **Trustpilot** (Launch Sprint L4 item 11): after Google reviews are collecting.
 2. **Test leftovers in the staging and local databases** (Launch Sprint L4 item 10): the "Quality Check" jobs and the soft-deleted rows left by browser checks. Left for later by the developer's decision (Section 3cx), as one job with wiping both databases. A wiped database needs `ADMIN_SEED_EMAIL` to make its admin, and staging's `.env` has none yet. Production started empty and has none of them.
+3. **A minimum notice before a slot can be booked**: the list of slots hides only the slots that have already started (`AvailabilityService.GetAllSlotsForDateAsync`). The check has to run when the booking is saved as well as in the list of slots, compare in UK time, and take its length from a setting. How long the notice is has not been decided; the notes are in `docs/private/BOOKING_NOTICE_TODO.md`.
 
 ### Decided, not to be raised again
 
