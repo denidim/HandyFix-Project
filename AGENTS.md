@@ -41,6 +41,11 @@ through the Drive connector. Download a file from there; reading it returns empt
 Markdown. The copy is read-only: it is overwritten from the developer's machine, and
 `_LAST_COPY.txt` in it says when. Files that hold credentials are not in the copy.
 
+What such a session wants kept (a note, a decision, a to-do) goes into the Drive folder
+`HandyFix-from-cloud` as a new dated Markdown file, never into `HandyFix-private`, where the next
+copy deletes it. A session on the developer's machine carries those notes into the project and
+then empties the folder.
+
 If it is not clear which kind of task this is, read the state file whole.
 
 *Why:* this codebase carries a lot of deliberate decisions that look like mistakes without their
