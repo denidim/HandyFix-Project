@@ -157,6 +157,17 @@ real. In production it never runs.
 At **`/Booking`** the customer picks a service, picks a date, picks a slot, fills in their details,
 optionally uploads photos of the problem, and submits.
 
+**Which days are sold online.** A day's hours are sold on the website until 8pm of the day
+before, on a UK clock, and not at all on the day itself. For a day that has closed the page lists
+no slots and says *"Online booking for this day has closed. Call or WhatsApp us on … and we'll
+tell you if we can fit you in."*, which is not what it says for a day with nothing free. A link
+that names no day opens the page on the nearest day with a free slot. The hour is the setting
+`Booking:NextDayClosesAtHour` in `appsettings.json` (`OnlineBookingOptions`: 20 is 8pm, 24 keeps
+tomorrow on sale until midnight). The rule is `AvailabilityService.GetFirstDayOpenOnline`, asked
+by the list of slots, by the page, and again by `CreateBookingAsync`, which refuses a slot on a
+closed day for a page that was left open past the hour. It limits the website only: the admin
+writes a job in, and moves one, on any day (`PROJECT_STATE.md` Section 3fp).
+
 **How a customer gets here.** A service's own page leads with **Book a Slot**, which opens
 `/Booking` with that service already chosen on its category's tab; on a phone the floating
 **Book Now** on that page does the same. Everywhere else Book Now opens plain `/Booking`. The
@@ -570,6 +581,7 @@ job made before this has no lines for what happened before.
 | --- | --- |
 | Customers see no available dates at all | No capacity generated. Go to the Calendar and generate a range. |
 | A date shows nothing but neighbouring dates work | It's a Sunday (never generated), or every slot is booked/blocked. |
+| Today, or tomorrow in the evening, shows "Online booking for this day has closed" | Expected: a day is sold online until 8pm of the day before (step 2, "Which days are sold online"). A job for that day is taken by phone and written in. |
 | The technician dropdown is empty | No active technicians. Add one at `/Administration/Technicians`. |
 | A technician can't be deleted | They have bookings. Deactivate instead — that's the intended retire path. |
 | A job's page has no technician dropdown | It is a website booking whose deposit is not paid yet, or the job is done, cancelled or abandoned. The line under "Technician" says which. |
