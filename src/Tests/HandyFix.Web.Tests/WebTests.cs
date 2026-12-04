@@ -840,12 +840,12 @@ namespace HandyFix.Web.Tests
         [Theory]
         [InlineData("2026-10-20", "2026-10-20")]
         [InlineData("2026-10-20T15:30:00", "2026-10-20")]
-        [InlineData("abc", "")]
-        [InlineData("2026-13-45", "")]
-        [InlineData("\\", "")]
-        [InlineData("';alert(1);//", "")]
-        [InlineData("\";alert(1);//", "")]
-        [InlineData("</script><script>alert(1)</script>", "")]
+        [InlineData("abc", null)]
+        [InlineData("2026-13-45", null)]
+        [InlineData("\\", null)]
+        [InlineData("';alert(1);//", null)]
+        [InlineData("\";alert(1);//", null)]
+        [InlineData("</script><script>alert(1)</script>", null)]
         public async Task BookingPageOpensOnTheDateInTheLinkOnlyWhenItIsADate(string date, string expected)
         {
             // The date in /Booking?date=... comes from whoever made the link. Written into the
@@ -853,7 +853,9 @@ namespace HandyFix.Web.Tests
             // stopped the whole booking script (PROJECT_STATE Section 3bv), and anything that was
             // not a date opened the calendar on "undefined NaN" (Section 3bw). The model binder
             // now reads it as a date: a real one reaches the form's data-selected-date as
-            // yyyy-MM-dd, anything else as an empty string, which the script takes to mean today.
+            // yyyy-MM-dd. For anything else the page opens on the day the site picks itself, the
+            // nearest with a free slot it still sells (Section 3fp; an empty string, meaning
+            // today, until then), so nothing of the link's own text reaches the page.
             // The script lives in its own file since Section 3dj, and an attribute is encoded by
             // Razor, so nothing in the link can end it early either.
             var client = this.server.CreateClient();
@@ -863,7 +865,16 @@ namespace HandyFix.Web.Tests
 
             var written = Regex.Match(content, "data-selected-date=\"([^\"]*)\"");
             Assert.True(written.Success);
-            Assert.Equal(expected, WebUtility.HtmlDecode(written.Groups[1].Value));
+            var value = WebUtility.HtmlDecode(written.Groups[1].Value);
+
+            if (expected != null)
+            {
+                Assert.Equal(expected, value);
+            }
+            else
+            {
+                Assert.Matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", value);
+            }
         }
 
         [Fact]

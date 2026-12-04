@@ -100,13 +100,37 @@
             bookingsService
                 .Setup(x => x.CreateBookingAsync(It.IsAny<BookingInputModel>(), It.IsAny<IReadOnlyList<string>>()))
                 .ReturnsAsync(new BookingCreateResult { Outcome = BookingCreateOutcome.SlotTaken });
+            availabilityService.Setup(x => x.GetFirstDayWithAFreeSlotOnlineAsync()).ReturnsAsync(new DateTime(2026, 10, 21));
+
+            var result = await controller.Index(ValidModel());
+
+            // With no slot to go back to, the page opens where it does for a new visitor.
+            var returnedModel = Assert.IsType<BookingInputModel>(Assert.IsType<ViewResult>(result).Model);
+            Assert.Equal(Guid.Empty, returnedModel.SlotId);
+            Assert.Equal(new DateTime(2026, 10, 21), returnedModel.SelectedDate);
+            availabilityService.Verify(x => x.GetSlotDateAsync(It.IsAny<Guid>()), Times.Never);
+        }
+
+        // The slot's day stopped being sold online between the page being opened and the form
+        // being sent (PROJECT_STATE Section 3fp). The customer keeps what they typed, loses the
+        // slot, and is told to pick another day or to call.
+        [Fact]
+        public async Task IndexPostShouldRedisplayTheFormWhenTheDayIsNoLongerSoldOnline()
+        {
+            var controller = BuildController(out _, out var availabilityService, out var bookingsService, out _);
+            bookingsService
+                .Setup(x => x.CreateBookingAsync(It.IsAny<BookingInputModel>(), It.IsAny<IReadOnlyList<string>>()))
+                .ReturnsAsync(new BookingCreateResult { Outcome = BookingCreateOutcome.ClosedOnline });
+            availabilityService.Setup(x => x.GetFirstDayWithAFreeSlotOnlineAsync()).ReturnsAsync(new DateTime(2026, 10, 21));
 
             var result = await controller.Index(ValidModel());
 
             var returnedModel = Assert.IsType<BookingInputModel>(Assert.IsType<ViewResult>(result).Model);
+            Assert.StartsWith("Online booking for that day has closed. Please pick another day, or call us", SingleModelError(controller));
             Assert.Equal(Guid.Empty, returnedModel.SlotId);
-            Assert.Null(returnedModel.SelectedDate);
-            availabilityService.Verify(x => x.GetSlotDateAsync(It.IsAny<Guid>()), Times.Never);
+            Assert.Equal(new DateTime(2026, 10, 21), returnedModel.SelectedDate);
+            Assert.Equal("Ada", returnedModel.CustomerFirstName);
+            Assert.Equal("The kitchen tap has been dripping for a week.", returnedModel.ProblemDescription);
         }
 
         [Fact]
@@ -551,11 +575,15 @@
             // ViewData, so a second call would replace the model the first result points at.
             var withDate = await BuildController(out _, out _, out _, out _)
                 .Index(categorySlug: null, date: new DateTime(2026, 10, 20), selectedServiceId: null);
-            var withoutDate = await BuildController(out _, out _, out _, out _)
-                .Index(categorySlug: null, date: null, selectedServiceId: null);
+
+            // A link with no date used to open the page on today. Today is never sold online
+            // now, so it opens on the nearest day with a free slot (PROJECT_STATE Section 3fp).
+            var controllerForNoDate = BuildController(out _, out var availabilityService, out _, out _);
+            availabilityService.Setup(x => x.GetFirstDayWithAFreeSlotOnlineAsync()).ReturnsAsync(new DateTime(2026, 10, 22));
+            var withoutDate = await controllerForNoDate.Index(categorySlug: null, date: null, selectedServiceId: null);
 
             Assert.Equal(new DateTime(2026, 10, 20), Assert.IsType<BookingInputModel>(Assert.IsType<ViewResult>(withDate).Model).SelectedDate);
-            Assert.Null(Assert.IsType<BookingInputModel>(Assert.IsType<ViewResult>(withoutDate).Model).SelectedDate);
+            Assert.Equal(new DateTime(2026, 10, 22), Assert.IsType<BookingInputModel>(Assert.IsType<ViewResult>(withoutDate).Model).SelectedDate);
         }
 
         [Theory]
@@ -588,8 +616,35 @@
 
             var result = await controller.GetSlots("2026-08-14");
 
-            var json = Assert.IsType<JsonResult>(result);
-            Assert.Same(slots, json.Value);
+            var day = Assert.IsType<DaySlotsViewModel>(Assert.IsType<JsonResult>(result).Value);
+            Assert.False(day.ClosedOnline);
+            Assert.Same(slots, day.Slots);
+        }
+
+        // A day the website no longer sells (today, or tomorrow from the closing hour) is not
+        // a day with nothing free: the page is told so and says to call, where for an empty
+        // day it says to pick another date (PROJECT_STATE Section 3fp). The first day still
+        // sold is listed as any other.
+        [Fact]
+        public async Task GetSlotsShouldSayWhenADayIsNoLongerSoldOnline()
+        {
+            var controller = BuildController(out _, out var availabilityService, out _, out _);
+            availabilityService.Setup(x => x.GetFirstDayOpenOnline()).Returns(new DateTime(2026, 8, 15));
+
+            var closed = Assert.IsType<DaySlotsViewModel>(Assert.IsType<JsonResult>(await controller.GetSlots("2026-08-14")).Value);
+
+            Assert.True(closed.ClosedOnline);
+            Assert.Empty(closed.Slots);
+            availabilityService.Verify(
+                x => x.GetAllSlotsForDateAsync<AvailabilitySlotViewModel>(It.IsAny<DateTime>()),
+                Times.Never);
+
+            var open = Assert.IsType<DaySlotsViewModel>(Assert.IsType<JsonResult>(await controller.GetSlots("2026-08-15")).Value);
+
+            Assert.False(open.ClosedOnline);
+            availabilityService.Verify(
+                x => x.GetAllSlotsForDateAsync<AvailabilitySlotViewModel>(new DateTime(2026, 8, 15)),
+                Times.Once);
         }
 
         [Fact]

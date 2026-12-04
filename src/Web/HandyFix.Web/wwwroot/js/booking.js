@@ -13,6 +13,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const slotsContainer = document.getElementById("wizard-slots");
     const slotsHeaderDate = document.getElementById("slots-header-date");
     const slotsCountBadge = document.getElementById("slots-count-badge");
+    const closedOnlineMessage = document.getElementById("slots-closed-online");
     const hiddenSlotInput = document.getElementById("wizard-slot-id");
     const submitBtn = document.getElementById("submit-btn");
     const step1IncompleteHint = document.getElementById("step1-incomplete-hint");
@@ -151,9 +152,9 @@ document.addEventListener("DOMContentLoaded", function () {
     // ==========================================
     // Custom Open Calendar Logic
     // ==========================================
-    // The date comes from the link the visitor opened. The controller only passes on a
-    // real date, as yyyy-MM-dd; without one the calendar opens on today. Today is the
-    // visitor's own date: toISOString() gave the date in UTC, which between midnight and
+    // The date comes from the link the visitor opened, or from the controller, which
+    // gives the nearest day with a free slot when the link names none. Should neither
+    // arrive, the calendar opens on today. Today is the visitor's own date: toISOString() gave the date in UTC, which between midnight and
     // 1am in summer is still yesterday, so the page opened on a day already gone.
     let initialDateStr = form.dataset.selectedDate || "";
     if (!initialDateStr) {
@@ -276,7 +277,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (!res.ok) throw new Error("Failed to load slots");
                 return res.json();
             })
-            .then(slots => {
+            .then(day => {
+                const slots = day.slots;
                 slotsContainer.innerHTML = "";
                 hiddenSlotInput.value = "";
 
@@ -284,6 +286,17 @@ document.addEventListener("DOMContentLoaded", function () {
                 // form came back to them, if this is its day.
                 const slotToRestore = dateStr === initialDateStr ? keptSlotId : "";
                 keptSlotId = "";
+
+                // Today, and tomorrow from the closing hour, are not sold online. That is
+                // the server's to say (AvailabilityService), and it is not "nothing free":
+                // the day can still be had by phone, so the page says to call.
+                if (day.closedOnline) {
+                    slotsCountBadge.textContent = "By phone";
+                    slotsContainer.appendChild(closedOnlineMessage.content.cloneNode(true));
+                    updateSummaryDateTime();
+                    checkFormValidity();
+                    return;
+                }
 
                 if (!slots || slots.length === 0) {
                     slotsCountBadge.textContent = "0 Available";

@@ -139,6 +139,18 @@
                                     <div id="wizard-slots" class="slots-selector-grid-2col">
                                         <!-- Populated by JS with red/green slots -->
                                     </div>
+                                    @* What the script puts in place of the slots for a day that is no
+                                       longer sold online: today, and tomorrow from the closing hour
+                                       (PROJECT_STATE Section 3fp). It is here so the phone number and
+                                       the WhatsApp address come from GlobalConstants, not the script. *@
+                                    <template id="slots-closed-online">
+                                        <div class="p-3 text-center w-100 slots-message-full-width">
+                                            Online booking for this day has closed.
+                                            <a href="tel:@GlobalConstants.BusinessPhoneInternational" class="reassuring-info-call">Call</a> or
+                                            <a href="@GlobalConstants.BusinessWhatsAppUrl" target="_blank" rel="noopener" class="reassuring-info-call">WhatsApp</a>
+                                            us on @GlobalConstants.BusinessPhone and we'll tell you if we can fit you in.
+                                        </div>
+                                    </template>
                                 </div>
                                 <span asp-validation-for="SlotId" class="text-danger small d-block mt-2"></span>
                                 <input type="hidden" asp-for="SlotId" id="wizard-slot-id" required />
