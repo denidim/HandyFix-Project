@@ -90,6 +90,16 @@
                 return new BookingCreateResult { Outcome = BookingCreateOutcome.SlotNotFound };
             }
 
+            // The list of slots already leaves out a day that is no longer sold online. Hiding
+            // is not a check: a page opened before the closing hour still shows tomorrow's
+            // slots after it, and a form can be sent without the page. Only the website's
+            // bookings come this way; the admin moves a job and writes one in through
+            // JobsService, on any day (PROJECT_STATE.md Section 3fp).
+            if (slot.StartTime < this.availabilityService.GetFirstDayOpenOnline())
+            {
+                return new BookingCreateResult { Outcome = BookingCreateOutcome.ClosedOnline };
+            }
+
             Guid[] serviceIds = new[] { model.ServiceId };
             List<Service> selectedServices = await this.serviceRepository.All()
                 .Where(x => serviceIds.Contains(x.Id))

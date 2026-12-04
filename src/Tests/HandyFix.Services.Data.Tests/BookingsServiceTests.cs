@@ -68,7 +68,7 @@
             using var paymentRepo = new EfDeletableEntityRepository<Payment>(dbContext);
             using var paymentStatusRepo = new EfDeletableEntityRepository<PaymentStatus>(dbContext);
 
-            var availabilityService = new AvailabilityService(slotRepo);
+            var availabilityService = TestAvailability.Service(slotRepo);
             var emailSenderMock = new Mock<IEmailSender>();
             var paymentsService = new PaymentsService(paymentRepo, paymentStatusRepo, bookingRepo, bookingStatusRepo, TestEmails.Booking(emailSenderMock.Object), Options.Create(new StripeOptions()), Mock.Of<IHostEnvironment>(), NullLogger<PaymentsService>.Instance, Mock.Of<IStripeGateway>(), Mock.Of<IInvoicesService>());
             var dbQueryRunner = new DbQueryRunner(dbContext);
@@ -184,7 +184,7 @@
             using var paymentRepo = new EfDeletableEntityRepository<Payment>(dbContext);
             using var paymentStatusRepo = new EfDeletableEntityRepository<PaymentStatus>(dbContext);
 
-            var availabilityService = new AvailabilityService(slotRepo);
+            var availabilityService = TestAvailability.Service(slotRepo);
             var emailSenderMock = new Mock<IEmailSender>();
             var paymentsService = new PaymentsService(paymentRepo, paymentStatusRepo, bookingRepo, bookingStatusRepo, TestEmails.Booking(emailSenderMock.Object), Options.Create(new StripeOptions()), Mock.Of<IHostEnvironment>(), NullLogger<PaymentsService>.Instance, Mock.Of<IStripeGateway>(), Mock.Of<IInvoicesService>());
             var dbQueryRunner = new DbQueryRunner(dbContext);
@@ -304,7 +304,7 @@
             using var paymentRepo = new EfDeletableEntityRepository<Payment>(dbContext);
             using var paymentStatusRepo = new EfDeletableEntityRepository<PaymentStatus>(dbContext);
 
-            var availabilityService = new AvailabilityService(slotRepo);
+            var availabilityService = TestAvailability.Service(slotRepo);
             var emailSenderMock = new Mock<IEmailSender>();
             var paymentsService = new PaymentsService(paymentRepo, paymentStatusRepo, bookingRepo, bookingStatusRepo, TestEmails.Booking(emailSenderMock.Object), Options.Create(new StripeOptions()), Mock.Of<IHostEnvironment>(), NullLogger<PaymentsService>.Instance, Mock.Of<IStripeGateway>(), Mock.Of<IInvoicesService>());
             var dbQueryRunner = new DbQueryRunner(dbContext);
@@ -378,6 +378,33 @@
             Assert.Empty(world.DbContext.Bookings);
         }
 
+        // A day is sold on the website until 8pm of the day before. The list of slots leaves a
+        // closed day out, which stops nobody whose page was opened before the hour, and no form
+        // sent by hand: the save refuses it, and nothing is saved (PROJECT_STATE.md Section 3fp).
+        // The world's slot is tomorrow at 9am.
+        [Fact]
+        public async Task CreateBookingAsyncShouldRefuseASlotOnADayNoLongerSoldOnline()
+        {
+            using var world = new BookingWorld(nowInUk: DateTime.Today.AddHours(20));
+
+            BookingCreateResult result = await world.Bookings.CreateBookingAsync(world.BookingFor("12 Main Rd, Sutton"), new List<string>());
+
+            Assert.Equal(BookingCreateOutcome.ClosedOnline, result.Outcome);
+            Assert.Empty(world.DbContext.Bookings);
+            Assert.False(world.DbContext.AvailabilitySlots.Single().IsBooked);
+        }
+
+        [Fact]
+        public async Task CreateBookingAsyncShouldTakeTomorrowsSlotAMinuteBeforeTheClosingHour()
+        {
+            using var world = new BookingWorld(nowInUk: DateTime.Today.AddHours(19).AddMinutes(59));
+
+            BookingCreateResult result = await world.Bookings.CreateBookingAsync(world.BookingFor("12 Main Rd, Sutton"), new List<string>());
+
+            Assert.Equal(BookingCreateOutcome.Created, result.Outcome);
+            Assert.True(world.DbContext.AvailabilitySlots.Single().IsBooked);
+        }
+
         [Fact]
         public async Task CancelBookingAsyncShouldRecoverWhenSlotWasConcurrentlyModified()
         {
@@ -396,7 +423,7 @@
             using var paymentRepo = new EfDeletableEntityRepository<Payment>(dbContext);
             using var paymentStatusRepo = new EfDeletableEntityRepository<PaymentStatus>(dbContext);
 
-            var availabilityService = new AvailabilityService(slotRepo);
+            var availabilityService = TestAvailability.Service(slotRepo);
             var emailSenderMock = new Mock<IEmailSender>();
             var paymentsService = new PaymentsService(paymentRepo, paymentStatusRepo, bookingRepo, bookingStatusRepo, TestEmails.Booking(emailSenderMock.Object), Options.Create(new StripeOptions()), Mock.Of<IHostEnvironment>(), NullLogger<PaymentsService>.Instance, Mock.Of<IStripeGateway>(), Mock.Of<IInvoicesService>());
             var dbQueryRunner = new DbQueryRunner(dbContext);
@@ -475,7 +502,7 @@
             using var paymentRepo = new EfDeletableEntityRepository<Payment>(dbContext);
             using var paymentStatusRepo = new EfDeletableEntityRepository<PaymentStatus>(dbContext);
 
-            var availabilityService = new AvailabilityService(slotRepo);
+            var availabilityService = TestAvailability.Service(slotRepo);
             var emailSenderMock = new Mock<IEmailSender>();
             var paymentsService = new PaymentsService(paymentRepo, paymentStatusRepo, bookingRepo, bookingStatusRepo, TestEmails.Booking(emailSenderMock.Object), Options.Create(new StripeOptions()), Mock.Of<IHostEnvironment>(), NullLogger<PaymentsService>.Instance, Mock.Of<IStripeGateway>(), Mock.Of<IInvoicesService>());
             var dbQueryRunner = new DbQueryRunner(dbContext);
@@ -754,7 +781,7 @@
             var paymentRepo = new EfDeletableEntityRepository<Payment>(dbContext);
             var paymentStatusRepo = new EfDeletableEntityRepository<PaymentStatus>(dbContext);
 
-            var availabilityService = new AvailabilityService(slotRepo);
+            var availabilityService = TestAvailability.Service(slotRepo);
             var emailSenderMock = new Mock<IEmailSender>();
             var paymentsService = new PaymentsService(paymentRepo, paymentStatusRepo, bookingRepo, bookingStatusRepo, TestEmails.Booking(emailSenderMock.Object), Options.Create(new StripeOptions()), Mock.Of<IHostEnvironment>(), NullLogger<PaymentsService>.Instance, Mock.Of<IStripeGateway>(), Mock.Of<IInvoicesService>());
             var dbQueryRunner = new DbQueryRunner(dbContext);

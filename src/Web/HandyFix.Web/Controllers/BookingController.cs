@@ -69,7 +69,9 @@
 
             // The date and the service id are typed, so the model binder reads them, as it does for
             // the admin calendar. Whatever in the link is not a date or not an id arrives here as
-            // null, and the page opens on today with no service chosen (PROJECT_STATE Section 3bw).
+            // null, and the page opens with no service chosen (PROJECT_STATE Section 3bw), on the
+            // nearest day with a free slot the website still sells. It used to open on today,
+            // which is never sold online now (PROJECT_STATE Section 3fp).
             try
             {
                 IEnumerable<ServiceViewModel> services = await this.servicesService.GetAllAsync<ServiceViewModel>();
@@ -106,7 +108,7 @@
                 {
                     Services = services,
                     SelectedCategorySlug = categorySlug,
-                    SelectedDate = date,
+                    SelectedDate = date ?? await this.availabilityService.GetFirstDayWithAFreeSlotOnlineAsync(),
                     SelectedServiceId = selectedServiceId,
                     ServedPostcodeDistricts = await this.serviceAreasService.GetServedPostcodeDistrictsAsync(),
                 };
@@ -132,8 +134,15 @@
 
             try
             {
+                // A day that is no longer sold online is told apart from a day with nothing
+                // free, so the page can say "call us" for it and not "pick another date".
+                if (parsedDate.Date < this.availabilityService.GetFirstDayOpenOnline())
+                {
+                    return this.Json(new DaySlotsViewModel { ClosedOnline = true });
+                }
+
                 IEnumerable<AvailabilitySlotViewModel> slots = await this.availabilityService.GetAllSlotsForDateAsync<AvailabilitySlotViewModel>(parsedDate);
-                return this.Json(slots);
+                return this.Json(new DaySlotsViewModel { Slots = slots });
             }
             catch (Exception ex)
             {
@@ -240,6 +249,15 @@
                     model.SlotId = Guid.Empty;
                     return await this.RedisplayBookingForm(model, "This slot was just taken by someone else, please pick another.");
 
+                // The slot's day stopped being sold online while the form was open: it is
+                // today, or tomorrow and the closing hour has passed. Cleared too, and the page
+                // opens again on a day that can still be booked.
+                case BookingCreateOutcome.ClosedOnline:
+                    model.SlotId = Guid.Empty;
+                    return await this.RedisplayBookingForm(
+                        model,
+                        $"Online booking for that day has closed. Please pick another day, or call us or message us on WhatsApp on {GlobalConstants.BusinessPhone}.");
+
                 // The slot is not in the calendar at all. Cleared too, for the same reason.
                 default:
                     model.SlotId = Guid.Empty;
@@ -319,11 +337,14 @@
             // slot again if it is still free. It used to open on today with no slot, so a form
             // that came back for any reason (a postcode we do not cover, a photo too large, the
             // person check not finished) meant choosing the day and the time a second time. A
-            // slot lost to someone else arrives here already cleared, and stays cleared.
+            // slot lost to someone else arrives here already cleared, and stays cleared; with no
+            // slot the page opens where it does for a new visitor.
             if (model.SlotId != Guid.Empty)
             {
                 model.SelectedDate = await this.availabilityService.GetSlotDateAsync(model.SlotId);
             }
+
+            model.SelectedDate ??= await this.availabilityService.GetFirstDayWithAFreeSlotOnlineAsync();
 
             // The tabs are not part of what the form posts, so the category comes back from the
             // service. Without it the page reopened on Plumbing and swapped a handyman service
