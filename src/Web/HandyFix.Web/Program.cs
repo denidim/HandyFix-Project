@@ -169,6 +169,7 @@ namespace HandyFix.Web
             services.AddOptions<BusinessOptions>().BindConfiguration(BusinessOptions.Section);
             services.AddOptions<EmailOptions>().Configure<IConfiguration>((options, settings) => options.ReadFrom(settings));
             services.AddOptions<InvoiceOptions>().Configure<IConfiguration>((options, settings) => options.ReadFrom(settings));
+            services.AddOptions<OnlineBookingOptions>().Configure<IConfiguration>((options, settings) => options.ReadFrom(settings));
             services.AddOptions<StripeOptions>().BindConfiguration(StripeOptions.Section);
 
             // WebOptimizer: the public stylesheets combined into one minified file, in the order

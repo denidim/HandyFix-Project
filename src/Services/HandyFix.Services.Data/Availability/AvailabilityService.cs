@@ -5,29 +5,66 @@
     using System.Linq;
     using System.Threading.Tasks;
 
+    using HandyFix.Common;
     using HandyFix.Data.Common.Repositories;
     using HandyFix.Data.Models;
     using HandyFix.Services.Mapping;
 
     using Microsoft.EntityFrameworkCore;
+    using Microsoft.Extensions.Options;
 
     public class AvailabilityService : IAvailabilityService
     {
         private readonly IDeletableEntityRepository<AvailabilitySlot> slotRepository;
+        private readonly OnlineBookingOptions settings;
+        private readonly TimeProvider clock;
 
-        public AvailabilityService(IDeletableEntityRepository<AvailabilitySlot> slotRepository)
+        public AvailabilityService(
+            IDeletableEntityRepository<AvailabilitySlot> slotRepository,
+            IOptions<OnlineBookingOptions> settings,
+            TimeProvider clock)
         {
             this.slotRepository = slotRepository;
+            this.settings = settings.Value;
+            this.clock = clock;
         }
 
+        // Which days the website sells is decided here and nowhere else: the list of a day's
+        // slots, the save of a booking and the booking page all ask this. A day is sold until
+        // the closing hour of the day before and never on the day itself, so the answer is
+        // tomorrow until that hour and the day after tomorrow from it on. The clock is the
+        // UK's, whatever the server's own is set to: a slot's start is saved as the UK time it
+        // was made for (PROJECT_STATE.md Section 3fp).
+        public DateTime GetFirstDayOpenOnline()
+        {
+            DateTime nowInUk = UkTime.FromUtc(this.clock.GetUtcNow().UtcDateTime);
+            bool tomorrowHasClosed = nowInUk.TimeOfDay >= TimeSpan.FromHours(this.settings.NextDayClosesAtHour);
+
+            return nowInUk.Date.AddDays(tomorrowHasClosed ? 2 : 1);
+        }
+
+        public async Task<DateTime> GetFirstDayWithAFreeSlotOnlineAsync()
+        {
+            DateTime firstOpenDay = this.GetFirstDayOpenOnline();
+
+            DateTime? start = await this.slotRepository.All()
+                .Where(x => x.StartTime >= firstOpenDay && !x.IsBooked && !x.IsBlocked)
+                .MinAsync(x => (DateTime?)x.StartTime);
+
+            return start?.Date ?? firstOpenDay;
+        }
+
+        // The booking page's slots for a day. A day that is no longer sold online has none, and
+        // that covers the hours already gone as well: the first open day is never before
+        // tomorrow.
         public async Task<IEnumerable<T>> GetAllSlotsForDateAsync<T>(DateTime date)
         {
             DateTime targetDate = date.Date;
             DateTime nextDay = targetDate.AddDays(1);
-            DateTime now = DateTime.Now;
+            DateTime firstOpenDay = this.GetFirstDayOpenOnline();
 
             return await this.slotRepository.All()
-                .Where(x => x.StartTime >= targetDate && x.StartTime < nextDay && x.StartTime > now)
+                .Where(x => x.StartTime >= targetDate && x.StartTime < nextDay && x.StartTime >= firstOpenDay)
                 .OrderBy(x => x.StartTime)
                 .To<T>()
                 .ToListAsync();
@@ -35,8 +72,8 @@
 
         public async Task<IEnumerable<AvailabilitySlot>> GetAllSlotsForDayAsync(DateTime date)
         {
-            // Unlike GetAllSlotsForDateAsync, deliberately no "> now" cutoff: the admin Calendar
-            // shows the whole day, including hours that have already passed, so an admin
+            // Unlike GetAllSlotsForDateAsync, deliberately no cutoff: the admin Calendar shows the
+            // whole day, today's and the hours that have already passed included, so an admin
             // reviewing today's schedule mid-afternoon still sees this morning's slots.
             return await this.slotRepository.All()
                 .Where(x => x.StartTime.Date == date.Date)

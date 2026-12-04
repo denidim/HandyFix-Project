@@ -664,6 +664,27 @@
             Assert.Contains(" to " + newStart.ToString("ddd d MMM yyyy 'at' HH:mm", CultureInfo.InvariantCulture) + ".", world.HistoryOf(booking).Last());
         }
 
+        // The closing hour is the website's, not the admin's: a job is moved to an hour of a day
+        // the website no longer sells, later today here, and takes that hour in the calendar
+        // (PROJECT_STATE.md Section 3fp).
+        [Fact]
+        public async Task TheAdminMovesAJobToAnHourTheWebsiteNoLongerSells()
+        {
+            DateTime today = DateTime.Today;
+            using var world = new BookingWorld(nowInUk: today.AddHours(8));
+            Booking booking = await world.SeedPaidBookingAsync();
+            DateTime thisAfternoon = today.AddHours(15);
+            AvailabilitySlot newSlot = world.AddSlot(thisAfternoon);
+
+            Assert.True(thisAfternoon < world.Availability.GetFirstDayOpenOnline());
+
+            JobMoveResult result = await world.Jobs.MoveBookingAsync(booking.Id, thisAfternoon);
+
+            Assert.Equal(JobMoveOutcome.Moved, result.Outcome);
+            Assert.True(result.NewHourTaken);
+            Assert.Equal(booking.Id, world.Slot(newSlot.Id).BookingId);
+        }
+
         // The new hour is not the booking's to take when the admin has blocked it, when another
         // booking holds it, or when the calendar has no slot at that time at all. The job still
         // moves; the page tells the admin nothing was taken off sale.

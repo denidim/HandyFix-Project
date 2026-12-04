@@ -34,8 +34,10 @@
         private readonly AvailabilitySlot slot;
 
         // With a Stripe key the payments service goes to Stripe (the stand-in, here) as the live
-        // site does; without one, and in Development, it uses the pretend payment.
-        public BookingWorld(string stripeSecretKey = null, string environmentName = null, IConfiguration emailConfiguration = null)
+        // site does; without one, and in Development, it uses the pretend payment. "nowInUk" is
+        // what the clock says to the availability service, for the tests about which days the
+        // website sells; left out, the world's slot (tomorrow at 9am) is on a day it sells.
+        public BookingWorld(string stripeSecretKey = null, string environmentName = null, IConfiguration emailConfiguration = null, DateTime? nowInUk = null)
         {
             this.DbContext = new ApplicationDbContext(
                 new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -80,7 +82,9 @@
             var bookingStatusRepo = new EfDeletableEntityRepository<BookingStatus>(this.DbContext);
             var slotRepo = new EfDeletableEntityRepository<AvailabilitySlot>(this.DbContext);
 
-            this.Availability = new AvailabilityService(slotRepo);
+            this.Availability = nowInUk.HasValue
+                ? TestAvailability.At(slotRepo, nowInUk.Value)
+                : TestAvailability.Service(slotRepo);
             var bookingEmails = TestEmails.Booking(this.EmailSender.Object, emailConfiguration);
 
             this.Invoices = new InvoicesService(

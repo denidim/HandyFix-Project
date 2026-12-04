@@ -8,6 +8,23 @@
 
     public interface IAvailabilityService
     {
+        /// <summary>
+        /// The first day whose hours the website still sells: tomorrow until the closing hour
+        /// (<see cref="OnlineBookingOptions"/>), the day after tomorrow from it on. A slot that
+        /// starts before it is not booked online, whoever asks and however.
+        /// </summary>
+        DateTime GetFirstDayOpenOnline();
+
+        /// <summary>
+        /// The day of the nearest free slot the website still sells, which is where the booking
+        /// page opens; the first day open online when there is no such slot.
+        /// </summary>
+        Task<DateTime> GetFirstDayWithAFreeSlotOnlineAsync();
+
+        /// <summary>
+        /// The slots the booking page lists for a day, taken ones included. None for a day that
+        /// is no longer sold online.
+        /// </summary>
         Task<IEnumerable<T>> GetAllSlotsForDateAsync<T>(DateTime date);
 
         Task<IEnumerable<AvailabilitySlot>> GetAllSlotsForDayAsync(DateTime date);
